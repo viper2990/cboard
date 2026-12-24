@@ -464,7 +464,7 @@ function boardReducer(state = initialState, action) {
           newBoard = { ...board, tiles: newTiles };
           if (isServerBoard(board) && board.hasOwnProperty('email')) {
             newBoard = { ...newBoard, markToUpdate: true };
-            // Skip the board being created — it is always set to SYNCED below
+            // Skip the board being created — its status is set below
             if (board.id !== action.boardId) {
               pendingBoardIds.add(board.id);
             }
@@ -477,6 +477,11 @@ function boardReducer(state = initialState, action) {
             id: action.board.id,
             lastEdited: action.board.lastEdited
           };
+          // The server saved this tile with the old id, so send the board again
+          if (tileNeedsUpdate) {
+            newBoard.markToUpdate = true;
+            pendingBoardIds.add(action.board.id);
+          }
         }
 
         return newBoard;
@@ -502,10 +507,9 @@ function boardReducer(state = initialState, action) {
         });
       }
       const createdBoard = finalBoards.find((b) => b.id === action.board.id);
-      const createdStillPending = hasUnsyncedChildReference(
-        createdBoard,
-        finalBoards
-      );
+      const createdStillPending =
+        pendingBoardIds.has(action.board.id) ||
+        hasUnsyncedChildReference(createdBoard, finalBoards);
       return {
         ...state,
         isFetching: false,

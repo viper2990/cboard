@@ -1038,6 +1038,35 @@ describe('reducer', () => {
       });
     });
 
+    it.each([
+      ['its own old id', 'localBoard', true, SYNC_STATUS.PENDING],
+      ['a server board', 'server-board-id-1234', undefined, SYNC_STATUS.SYNCED]
+    ])(
+      'should set the flags of the just-created board on CREATE_API_BOARD_SUCCESS when a tile opens %s',
+      (_, loadBoard, markToUpdate, status) => {
+        const board = {
+          id: 'localBoard',
+          name: 'Board',
+          email: 'user@example.com',
+          tiles: [{ id: 'tile-1', loadBoard }]
+        };
+        const result = boardReducer(
+          { ...initialState, boards: [...initialState.boards, board] },
+          {
+            type: CREATE_API_BOARD_SUCCESS,
+            board: { id: 'new-server-id-98765', lastEdited: '2024-01-01' },
+            boardId: 'localBoard'
+          }
+        );
+        const created = result.boards.find(
+          (b) => b.id === 'new-server-id-98765'
+        );
+        expect(created.markToUpdate).toBe(markToUpdate);
+        expect(created.shouldCreateBoard).toBeUndefined();
+        expect(result.syncMeta).toEqual({ 'new-server-id-98765': { status } });
+      }
+    );
+
     it('should keep board PENDING on UPDATE_API_BOARD_SUCCESS while it still references a local child (issue #2218)', () => {
       const localChild = { id: 'shortChild', name: 'Child', tiles: [] };
       const serverParent = {

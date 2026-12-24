@@ -6,7 +6,12 @@ import {
   fakeServer,
   storeWith
 } from '../../../__test__/support/boardHarness';
-import { deleteBoard, syncBoards } from '../Board.actions';
+import API from '../../../api/api';
+import {
+  deleteBoard,
+  syncBoards,
+  updateApiObjectsNoChild
+} from '../Board.actions';
 import { SYNC_STATUS } from '../Board.constants';
 
 // Only the endpoints the fake server answers exist. A call to any other one
@@ -216,5 +221,81 @@ describe('syncBoards against the real reducers and a server that keeps state', (
     expect(
       server.boards.get(home.id).tiles.map((tile) => tile.loadBoard)
     ).toEqual([savedAnimals.id, savedWords.id]);
+  });
+
+  describe('uploading a new board with a tile that opens the same board', () => {
+    const setUp = ({ selfLink = true } = {}) => {
+      const id = shortid.generate();
+      const home = {
+        id,
+        name: 'Home',
+        email: me,
+        tiles: [
+          {
+            id: shortid.generate(),
+            label: 'Home',
+            ...(selfLink && { loadBoard: id })
+          }
+        ],
+        lastEdited: '2026-01-01T00:00:00Z'
+      };
+      const mine = { id: serverId(99), email: me, rootBoard: id, boards: [id] };
+      const server = fakeServer({ communicators: [mine] });
+      const store = storeWith({
+        boards: [home],
+        syncMeta: { [id]: { status: SYNC_STATUS.PENDING } },
+        communicator: mine
+      });
+      return { home, server, store };
+    };
+
+    const expectLinkedAndSynced = ({ server, store }) => {
+      const [saved] = server.boards.values();
+      expect(saved.tiles[0].loadBoard).toBe(saved.id);
+      expect(store.getState().board.syncMeta).toEqual({
+        [saved.id]: { status: SYNC_STATUS.SYNCED }
+      });
+    };
+
+    it('saves the server id in the tile', async () => {
+      const { home, server, store } = setUp();
+
+      await store.dispatch(updateApiObjectsNoChild(home, true));
+
+      expect(API.createBoard).toHaveBeenCalledTimes(1);
+      expect(API.updateBoard).toHaveBeenCalledTimes(1);
+      expectLinkedAndSynced({ server, store });
+    });
+
+    it('repairs the tile on the next sync if the update fails', async () => {
+      const { home, server, store } = setUp();
+      API.updateBoard.mockRejectedValueOnce(
+        Object.assign(new Error('Unavailable'), { response: { status: 503 } })
+      );
+
+      await expect(
+        store.dispatch(updateApiObjectsNoChild(home, true))
+      ).rejects.toThrow('Unavailable');
+
+      const [{ id, lastEdited }] = server.boards.values();
+      expect(store.getState().board.syncMeta[id].status).toBe(
+        SYNC_STATUS.PENDING
+      );
+
+      await store.dispatch(syncBoards([{ id, lastEdited }]));
+
+      expect(API.createBoard).toHaveBeenCalledTimes(1);
+      expect(API.updateBoard).toHaveBeenCalledTimes(2);
+      expectLinkedAndSynced({ server, store });
+    });
+
+    it('sends no update when no tile opens the board', async () => {
+      const { home, store } = setUp({ selfLink: false });
+
+      await store.dispatch(updateApiObjectsNoChild(home, true));
+
+      expect(API.createBoard).toHaveBeenCalledTimes(1);
+      expect(API.updateBoard).not.toHaveBeenCalled();
+    });
   });
 });

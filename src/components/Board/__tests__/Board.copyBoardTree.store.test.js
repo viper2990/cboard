@@ -470,6 +470,7 @@ describe('copyBoardTree against real reducers', () => {
     const serverChild = server.boards.get(serverId(2));
     expect(serverRoot.tiles[0].loadBoard).toBe(serverId(2));
     expect(serverChild.tiles[0].loadBoard).toBe(serverId(1));
+    expect(serverChild.tiles[1].loadBoard).toBe(serverId(2));
 
     // In the Redux store, CREATE_API_BOARD_SUCCESS updates both back-link and self-link to server ids
     const storedChild = store

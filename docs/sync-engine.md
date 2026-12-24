@@ -508,6 +508,7 @@ CREATE_API_BOARD_SUCCESS reducer:
   ├── Pass 2: Update tile references
   │     tile.loadBoard = newBoardId (server-assigned)
   │     If parent is server board → set markToUpdate = true
+  │     If parent is the just-created board (self-link) → set markToUpdate = true
   │
   ├── Pass 3: Flag local parents
   │     If parent board has no tiles already on server
@@ -515,11 +516,19 @@ CREATE_API_BOARD_SUCCESS reducer:
   │
   └── Update syncMeta:
         Remove syncMeta[oldId]
-        If the just-created board still has an unsynced child reference
+        If the just-created board has a self-link or an unsynced child reference
           → Set syncMeta[newId] = { status: PENDING }   (retry next sync)
         else
           → Set syncMeta[newId] = { status: SYNCED }
 ```
+
+#### Self-links (issue #2766)
+
+A tile can open the board it is on. The create request is sent before the board
+has a server id, so the server saves that tile with the old local id. The
+reducer rewrites the tile locally, sets `markToUpdate` and keeps the board
+`PENDING`, so `updateApiMarkedBoards()` sends the corrected tile. If that update
+fails, the next sync run sends it again.
 
 #### Graduation guard (issue #2218)
 
